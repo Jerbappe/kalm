@@ -290,6 +290,11 @@ body.light .blob{opacity:.42}
 .bars .bt,.bar,.donut .trk{box-shadow:inset 0 1px 2px rgba(120,40,50,.08)}
 .bars .bt i,.bar i{background-image:linear-gradient(180deg,rgba(255,255,255,.35),rgba(255,255,255,0) 60%)}
 
+/* ===================== LEGE TOESTANDEN ===================== */
+.empty{font-size:14px;line-height:1.5;color:var(--ink2);padding:14px 16px;border-radius:16px;background:rgba(255,255,255,.55);border:1.5px dashed rgba(176,46,59,.22)}
+.empty b{color:var(--p)}
+#habits .chips{margin-top:12px}
+
 /* ===================== LEVENSGEBIEDEN ===================== */
 .tagbtn{cursor:pointer;transition:color .3s,border-color .3s}
 .tagbtn:hover{color:var(--p);border-color:rgba(176,46,59,.4)}
@@ -578,13 +583,13 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:4px;z-index:5
       </div>
 
       <div class="card a-body" style="order:9;--d:.5s">
-        <div class="ct">Lichaam <span class="tag" id="bodyTag">voorbeeld</span></div>
+        <div class="ct">Lichaam <span class="tag" id="bodyTag"></span></div>
         <div class="stats" id="stats"></div>
         <button class="linkbtn" id="bodySync"></button>
       </div>
 
       <div class="card a-agenda" style="order:10;--d:.54s">
-        <div class="ct">Agenda <span class="tag" id="agTag">voorbeeld</span></div>
+        <div class="ct">Agenda <span class="tag" id="agTag"></span></div>
         <div id="agenda"></div>
       </div>
     </div>
@@ -618,10 +623,8 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:4px;z-index:5
         </div>
       </div>
       <div class="card" style="order:4;--d:.25s">
-        <div class="ct">Wat Kalm opvalt <span class="tag">voorbeeld</span></div>
-        <div class="ins"><div class="ic">~</div><p>Op dagen dat je mediteert, slaap je gemiddeld <b>34 minuten langer</b>.<small>Verband tussen Mediteren en Slaap</small></p></div>
-        <div class="ins"><div class="ic">↑</div><p>Dinsdag is je sterkste dag. Plan daar je moeilijkste taak.<small>Gemiddelde dagscore 81</small></p></div>
-        <div class="ins"><div class="ic">!</div><p>Na 23u op je gsm daalt je score de dag erna met <b>18 punten</b>.<small>Gewoonte: Gsm weg om 23u</small></p></div>
+        <div class="ct">Wat Kalm opvalt <span class="tag" id="insTag"></span></div>
+        <div id="ins"></div>
       </div>
     </div>
     <div class="colR">
@@ -675,31 +678,12 @@ function rnd(seed){let x=Math.sin(seed*9301+49297)*233280;return x-Math.floor(x)
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 
 /* ===================== STATE (enkel op dit toestel) ===================== */
-const DEF={
-  habits:[
-    {id:'h1',name:'Mediteren',ring:'mind',moment:'ochtend',target:1,unit:'',seed:4,log:{}},
-    {id:'h2',name:'8.000 stappen',ring:'body',moment:'dag',target:1,unit:'',seed:11,log:{}},
-    {id:'h3',name:'Water',ring:'body',moment:'dag',target:8,unit:'glazen',seed:6,log:{}},
-    {id:'h5',name:'Iemand berichten',ring:'rel',moment:'middag',target:1,unit:'',seed:9,log:{}},
-    {id:'h4',name:'Lezen',ring:'mind',moment:'avond',target:1,unit:'',seed:2,log:{}},
-    {id:'h6',name:'Gsm weg om 23u',ring:'mind',moment:'avond',target:1,unit:'',seed:0,log:{}}
-  ],
-  tasks:[
-    {id:'t1',text:'Tandarts bellen',done:false,day:TODAY},
-    {id:'t2',text:'Rekeningen nakijken',done:false,day:TODAY},
-    {id:'t3',text:'15 min opruimen',done:false,day:TODAY}
-  ],
-  focus:{}, dumpDay:null
-};
-const save=()=>localStorage.setItem('kalm-v2',JSON.stringify(S));
-function seedHistory(s){
-  s.habits.forEach((h,hi)=>{const n=h.seed||0;
-    for(let i=1;i<=110;i++){const on=i<=n?true:i===n+1?false:rnd(i*7+hi*131)<.68; if(on)h.log[dayKey(i)]=h.target;}
-    delete h.seed;});}
-let S; try{S=JSON.parse(localStorage.getItem('kalm-v2'))}catch(e){}
-if(!S){S=JSON.parse(JSON.stringify(DEF));seedHistory(S);
-  try{const o=JSON.parse(localStorage.getItem('kalm-v1'));if(o){S.tasks=o.tasks||S.tasks;S.focus=o.focus||{};S.dumpDay=o.dumpDay||null}}catch(e){}
-  save();}
+const DEF={habits:[],tasks:[],focus:{},dumpDay:null,start:TODAY};
+const save=()=>localStorage.setItem('kalm-v3',JSON.stringify(S));
+let S; try{S=JSON.parse(localStorage.getItem('kalm-v3'))}catch(e){}
+if(!S){S=JSON.parse(JSON.stringify(DEF));save();}
+S.start=S.start||TODAY;
+const AGE=Math.max(0,Math.round((new Date(TODAY+'T12:00')-new Date(S.start+'T12:00'))/864e5)); // dagen sinds je begon
 S.areas=S.areas||[{k:'body',n:'Lichaam',c:'#c23344'},{k:'focus',n:'Focus',c:'#dd6a35'},{k:'mind',n:'Hoofd',c:'#8f2347'},{k:'rel',n:'Relaties',c:'#cf9424'}];
 let KEYS=[];
 function applyAreas(){
@@ -757,15 +741,16 @@ function renderRings(){
   target=Math.round(KEYS.reduce((a,k)=>a+v[k],0)/Math.max(1,KEYS.length)*100);
   // KPI's
   const hd=S.habits.filter(h=>isDone(h,TODAY)).length, hn=S.habits.length, td=S.tasks.filter(t=>t.done).length, tn=S.tasks.length, fm=S.focus[TODAY]||0;
-  $('#kHab').textContent=hd; $('#kHabS').textContent=hd>=hn&&hn?'allemaal gedaan!':`nog ${hn-hd} te gaan`; setDonut($('#dHab'),hn?hd/hn:0);
-  $('#kTask').textContent=td; $('#kTaskS').textContent=td>=tn&&tn?'alles afgevinkt!':`nog ${tn-td} te gaan`; setDonut($('#dTask'),tn?td/tn:0);
+  $('#kHab').textContent=hd; $('#kHabS').textContent=!hn?'kies er één':hd>=hn?'allemaal gedaan!':`nog ${hn-hd} te gaan`; setDonut($('#dHab'),hn?hd/hn:0);
+  $('#kTask').textContent=td; $('#kTaskS').textContent=!tn?'zet er 3 klaar':td>=tn?'alles afgevinkt!':`nog ${tn-td} te gaan`; setDonut($('#dTask'),tn?td/tn:0);
   $('#kFoc').textContent=fm; setDonut($('#dFoc'),fm/50);
-  const yd=dayScore(dayKey(1)); $('#heroSub').textContent=target<yd?`gisteren haalde je ${yd}, dat lukt weer`:`al beter dan gisteren (${yd})`;
+  const yd=dayScore(dayKey(1)); $('#heroSub').textContent=AGE<1?'dag 1 · welkom bij Kalm':target<yd?`gisteren haalde je ${yd}, dat lukt weer`:`al beter dan gisteren (${yd})`;
   renderNudge(v); renderStreaks(); renderWeek();
 }
 function renderNudge(v){
   const med=S.habits.find(h=>h.id==='h1'), ms=med?streakOf(med).s:0; let t;
-  if(target>=90) t='Wat een dag. Je mag trots zijn, echt.';
+  if(!S.habits.length&&!S.tasks.length) t='Welkom. Begin met je 3 belangrijkste voor vandaag, en kies één kleine gewoonte.';
+  else if(target>=90) t='Wat een dag. Je mag trots zijn, echt.';
   else if(curH>=19&&!hasPhoto) t='Wat was vandaag je mooiste moment? Leg het vast.';
   else if(med&&!isDone(med,TODAY)&&ms>0) t=`Je mediteerde ${ms} dagen op rij. Vandaag de ${ms+1}e?`;
   else if(S.tasks.length&&S.tasks.every(t=>t.done)) t='Je 3 belangrijkste staan erop. De rest is bonus.';
@@ -781,7 +766,10 @@ function smooth(pts){let d=`M${pts[0][0]},${pts[0][1]}`;
     d+=` C${p1[0]+(p2[0]-p0[0])/6},${p1[1]+(p2[1]-p0[1])/6} ${p2[0]-(p3[0]-p1[0])/6},${p2[1]-(p3[1]-p1[1])/6} ${p2[0]},${p2[1]}`;}
   return d;}
 function renderWeek(){
-  const svg=$('#week'), W=$('#weekWrap').clientWidth||320, H=Math.max(200,innerWidth>=960?$('#weekWrap').clientHeight:200), pl=6, pr=6, pt=24, pb=26, N=14;
+  const svg=$('#week'), W=$('#weekWrap').clientWidth||320, H=Math.max(200,innerWidth>=960?$('#weekWrap').clientHeight:200), pl=6, pr=6, pt=24, pb=26, N=Math.min(14,AGE+1);
+  if(N<3){svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+    svg.innerHTML=`<line class="gl" x1="${pl}" x2="${W-pr}" y1="${pt}" y2="${pt}"/><text x="${W/2}" y="${H/2-6}" text-anchor="middle" class="lb" style="font-size:13px">Je grafiek groeit vanaf hier elke dag mee.</text><text x="${W/2}" y="${H/2+16}" text-anchor="middle" class="lb">Vandaag sta je op ${target}</text>`;
+    svg.classList.add('in'); $('#weekAvg').textContent=AGE<1?'dag 1':'dag 2'; $('.a-week .ct').firstChild.textContent='Dagscore '; return;}
   const vals=[]; for(let i=N-1;i>=0;i--)vals.push(i===0?target:dayScore(dayKey(i)));
   const x=i=>pl+i*(W-pl-pr)/(N-1), y=v=>pt+(1-v/100)*(H-pt-pb), pts=vals.map((v,i)=>[x(i),y(v)]);
   const past=pts.slice(0,N-1), line=smooth(past), area=`${line} L${x(N-2)},${H-pb} L${x(0)},${H-pb} Z`;
@@ -801,10 +789,12 @@ function renderWeek(){
     weekDrawn=true; weekW=W;}
   else svg.classList.add('in');
   const avg=Math.round(vals.slice(0,N-1).reduce((a,b)=>a+b,0)/(N-1)); $('#weekAvg').textContent='gemiddeld '+avg+' · vandaag bezig';
+  $('.a-week .ct').firstChild.textContent='Dagscore · '+N+' dagen ';
 }
 const PREVB={};
 function renderStreaks(){
   const rows=S.habits.map(h=>({h,s:streakOf(h).s})).sort((a,b)=>b.s-a.s), max=Math.max(7,...rows.map(r=>r.s));
+  if(!rows.length){$('#streaks').innerHTML='<p class="empty">Hier groeien je reeksen zodra je gewoontes afvinkt.</p>';return;}
   $('#streaks').innerHTML=rows.map(({h,s})=>`<div class="row"><span>${esc(h.name)}</span><div class="bt"><i data-id="${h.id}" style="width:${PREVB[h.id]||0}%;background:${s?RING[h.ring].c:'var(--ink3)'}"></i></div><b>${s} d</b></div>`).join('');
   requestAnimationFrame(()=>requestAnimationFrame(()=>rows.forEach(({h,s})=>{const w=Math.max(s?6:3,s/max*100);const el=$(`#streaks i[data-id="${h.id}"]`);if(el)el.style.width=w+'%';PREVB[h.id]=w})));
 }
@@ -812,6 +802,7 @@ function renderStreaks(){
 /* ===================== TAKEN ===================== */
 function renderTasks(){
   $('#taskCount').textContent=S.tasks.filter(t=>t.done).length+' / '+S.tasks.length;
+  if(!S.tasks.length){$('#tasks').innerHTML='<p class="empty">Wat zijn vandaag je 3 belangrijkste dingen? Typ ze hieronder. De rest mag wachten.</p>';return;}
   $('#tasks').innerHTML=S.tasks.map((t,i)=>`
     <div class="task ${t.done?'done':''}" data-id="${t.id}">
       <span class="num">${i+1}</span>
@@ -851,9 +842,17 @@ function renderHabits(){
   let html='';
   for(const m of order){const hs=S.habits.filter(h=>h.moment===m); if(!hs.length)continue;
     html+=`<div class="hgroup"><div class="hgl ${m===now?'now':''}">${MOM[m]}</div><div class="habits">${hs.map(habitCard).join('')}</div></div>`;}
-  $('#habits').innerHTML=html||'<p class="note">Nog geen gewoontes. Tik op + om je eerste te maken.</p>';
+  $('#habits').innerHTML=html||`<p class="empty">Nog geen gewoontes. Kies er één om mee te beginnen, of tik op +. Klein beginnen werkt het best.</p>
+    <div class="chips">${STARTERS.map((x,i)=>`<button data-st="${i}">+ ${x.n}</button>`).join('')}</div>`;
   requestAnimationFrame(()=>requestAnimationFrame(()=>$$('#habits .pr').forEach(c=>c.style.strokeDashoffset=c.dataset.o)));
 }
+const STARTERS=[{n:'Bidden',a:'geloof',m:'ochtend'},{n:'Bijbel lezen',a:'geloof',m:'avond'},{n:'8.000 stappen',a:'body',m:'dag',src:'steps',goal:8000},{n:'Water',a:'body',m:'dag',t:8,u:'glazen'},{n:'Mediteren',a:'mind',m:'ochtend',src:'mindful',goal:10},{n:'Lezen',a:'mind',m:'avond'},{n:'Iemand berichten',a:'rel',m:'middag'},{n:'Gsm weg om 23u',a:'mind',m:'avond'}];
+function areaFor(a){if(RING[a])return a;const f=S.areas.find(x=>x.n.toLowerCase().includes(a));if(f)return f.k;
+  if(a==='geloof'&&S.areas.length<6){S.areas.push({k:'geloof',n:'Geloof',c:'#a8794a'});applyAreas();$('#rings').innerHTML='';return 'geloof';}
+  return defArea();}
+$('#habits').addEventListener('click',e=>{const b=e.target.closest('[data-st]');if(!b)return;const x=STARTERS[b.dataset.st];
+  S.habits.push({id:'h'+Date.now(),name:x.n,ring:areaFor(x.a),moment:x.m,target:x.t||1,unit:x.u||'',src:x.src||null,goal:x.goal||null,log:{}});
+  save();renderHabits();renderRings();toast(x.n+' staat erin. Vandaag is dag 1.');});
 let pressT=null, pressed=false;
 $('#habits').addEventListener('pointerdown',e=>{const b=e.target.closest('.habit');if(!b)return;pressed=false;
   pressT=setTimeout(()=>{pressed=true;buzz();openHabit(b.dataset.id)},480)});
@@ -1012,12 +1011,12 @@ $('#bkFile').addEventListener('change',async e=>{
   catch(err){toast('Dit is geen geldige Kalm-backup')}
 });
 
-/* ===================== AGENDA (voorbeeld) ===================== */
-const EVENTS=[{s:'09:30',e:'10:15',n:'Overleg',c:'var(--c-mind)'},{s:'12:30',e:'13:30',n:'Lunch met Sam',c:'var(--c-rel)'},{s:'17:30',e:'18:30',n:'Sporten',c:'var(--c-body)'},{s:'21:00',e:'21:30',n:'Avondwandeling',c:'var(--c-focus)'}];
+/* ===================== AGENDA ===================== */
 function renderAgenda(hour){
   const toH=s=>{const[a,b]=s.split(':');return +a+b/60}; let nextFound=false;
-  const live=S.ios[TODAY]&&S.ios[TODAY].events, list=live||EVENTS;
-  $('#agTag').textContent=live?'iPhone · '+hhmm(S.ios[TODAY].at):'voorbeeld';
+  const live=S.ios[TODAY]&&S.ios[TODAY].events, list=live||[];
+  $('#agTag').textContent=live?'iPhone · '+hhmm(S.ios[TODAY].at):'nog niet gekoppeld';
+  if(!live){$('#agenda').innerHTML='<p class="empty">Je afspraken van vandaag verschijnen hier na een <b>Sync</b> met je iPhone.</p>';return;}
   if(live&&!list.length){$('#agenda').innerHTML='<p class="calm">Niets gepland vandaag. Ruimte voor jezelf.</p>';return;}
   $('#agenda').innerHTML=list.map((ev,i)=>{
     if(!ev.s)return `<div class="ev allday" style="--ec:${EVC[i%4]}"><time>DAG</time><div class="eb"><b>${esc(ev.n)}</b><small>Hele dag</small></div></div>`;
@@ -1117,12 +1116,12 @@ function autoTick(k){const v=S.ios[k]||{}, out=[];
   S.habits.forEach(h=>{if(!h.src||v[h.src]==null)return; if(v[h.src]>=h.goal&&!isDone(h,k)){h.log[k]=h.target;out.push(h.name)}});
   if(out.length)save(); return out;}
 function renderBody(){
-  const v=S.ios[TODAY], live=!!v, g=k=>live?v[k]:{sleep:7.2,steps:6240,mindful:10}[k];
+  const v=S.ios[TODAY], live=!!v, g=k=>live?v[k]:null;
   const stepGoal=(S.habits.find(h=>h.src==='steps')||{}).goal||8000, mindGoal=(S.habits.find(h=>h.src==='mindful')||{}).goal||10;
   const fS=h=>{const m=Math.round(h*60);return Math.floor(m/60)+'u'+pad(m%60)};
   const rows=[['Slaap',g('sleep'),fS,8],['Stappen',g('steps'),x=>Math.round(x).toLocaleString('nl-BE'),stepGoal],['Mindful',g('mindful'),x=>Math.round(x)+' min',mindGoal]];
   $('#stats').innerHTML=rows.map(([n,x,f,goal])=>`<div class="stat"><small>${n}</small><b class="disp">${x==null?'—':f(x)}</b><div class="bar"><i data-w="${x==null?0:Math.min(100,Math.round(x/goal*100))}"></i></div></div>`).join('');
-  $('#bodyTag').textContent=live?'iPhone · '+hhmm(v.at):'voorbeeld';
+  $('#bodyTag').textContent=live?'iPhone · '+hhmm(v.at):'nog niet gekoppeld';
   $('#bodySync').textContent=live?'Opnieuw synchroniseren ↻':S.iosSetup?'Synchroniseer vandaag →':'Koppel je iPhone →';
   $('#syncBtn').classList.toggle('live',live);
   setTimeout(()=>$$('#stats .bar i').forEach(b=>b.style.width=b.dataset.w+'%'),80);
@@ -1230,13 +1229,14 @@ async function renderYear(){
   let html='', sum=0, n=0;
   for(let i=0;i<days;i++){
     const k=keyOf(new Date(now.getFullYear(),0,1+i)), ph=PM[k]; let v,st='';
-    if(i<todayIdx){const off=todayIdx-i; v=off<=110?dayScore(k)/100:Math.min(1,.25+rnd(i)*.55);sum+=v;n++;}
+    if(i<todayIdx){if(k<S.start)v=-1;else{v=dayScore(k)/100;sum+=v;n++;}}
     else if(i===todayIdx){v=target/100;st=' today';}
     else v=-1;
     const col=v<0?'var(--track)':`rgba(var(--p-rgb),${(.12+v*.88).toFixed(2)})`;
     html+=ph?`<i class="ph${st}" data-k="${k}" style="background-image:url(${purl(ph,'thumb')});animation-delay:${i*2.2}ms"></i>`
             :`<i class="${st}" style="background:${col};animation-delay:${i*2.2}ms"></i>`;}
-  $('#year').innerHTML=html; $('#yearTag').textContent=now.getFullYear()+' · deels voorbeeld';
+  $('#year').innerHTML=html; $('#yearTag').textContent=now.getFullYear()+'';
+  renderInsights();
   countTo($('#avgScore'),n?Math.round(sum/n*100):0);
   countTo($('#bestStreak'),Math.max(0,...S.habits.map(h=>{let b=0,r=0;for(let i=364;i>=0;i--){if(isDone(h,dayKey(i))){r++;b=Math.max(b,r)}else r=0}return b})));
   const fw=Object.values(S.focus).reduce((a,v)=>a+v,0); $('#focusTot').textContent=Math.floor(fw/60)+'u'+pad(fw%60);
@@ -1252,6 +1252,20 @@ async function renderYear(){
 $('#year').addEventListener('click',e=>{const i=e.target.closest('i[data-k]');if(i)openLB(LB.year,LB.year.findIndex(p=>p.day===i.dataset.k))});
 $('#wall').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(b)openLB(LB.year,LB.year.findIndex(p=>p.day===b.dataset.k))});
 $('#playYear').addEventListener('click',()=>openLB(LB.year,0,true));
+function renderInsights(){
+  const ins=(ic,t,sm)=>`<div class="ins"><div class="ic">${ic}</div><p>${t}<small>${sm}</small></p></div>`;
+  $('#insTag').textContent=AGE<7?'Kalm leert je kennen':'uit jouw dagen';
+  if(AGE<7){$('#ins').innerHTML=ins('~','Kalm leert je kennen. Na een week verschijnen hier je eerste patronen.',`nog ${7-AGE} dag${7-AGE===1?'':'en'}`);return;}
+  const out=[], DN=['zondag','maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag'], by=[0,0,0,0,0,0,0].map(()=>[]);
+  for(let i=1;i<=Math.min(AGE,90);i++){const d=new Date();d.setDate(d.getDate()-i);by[d.getDay()].push(dayScore(keyOf(d)));}
+  const av=by.map(a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:-1), best=av.indexOf(Math.max(...av));
+  if(av[best]>0)out.push(ins('↑',`${DN[best][0].toUpperCase()+DN[best].slice(1)} is je sterkste dag. Plan daar je moeilijkste taak.`,`gemiddelde dagscore ${Math.round(av[best])}`));
+  const st=S.habits.map(h=>({h,s:streakOf(h).s})).sort((a,b)=>b.s-a.s)[0];
+  if(st&&st.s>1)out.push(ins('★',`${esc(st.h.name)} loopt het best: <b>${st.s} dagen</b> op rij.`,'je langste lopende reeks'));
+  const rate=S.habits.map(h=>{let c=0;for(let i=1;i<=14;i++)if(isDone(h,dayKey(i)))c++;return {h,c}}).sort((a,b)=>a.c-b.c)[0];
+  if(rate&&rate.c<7)out.push(ins('!',`${esc(rate.h.name)} lukte ${rate.c} van de 14 dagen. Misschien kleiner maken, of op een ander moment?`,'kans om te groeien'));
+  $('#ins').innerHTML=out.join('')||ins('~','Nog weinig gegevens. Vink een paar dagen je gewoontes af, dan ziet Kalm meer.','');
+}
 function countTo(el,to){const t0=performance.now();(function f(t){const p=Math.min(1,(t-t0)/1200);el.textContent=Math.round(to*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(f)})(t0)}
 
 /* ===================== NAVIGATIE ===================== */
